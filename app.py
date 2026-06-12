@@ -3,7 +3,82 @@ import pandas as pd
 import joblib
 from math import exp, factorial
 
-st.set_page_config(page_title="Predicción Mundial ML", layout="wide")
+st.set_page_config(
+    page_title="Predicción Mundial ML",
+    page_icon="⚽",
+    layout="wide"
+)
+
+st.markdown("""
+<style>
+.stApp {
+    background: linear-gradient(135deg, #0f172a 0%, #111827 45%, #020617 100%);
+    color: #f8fafc;
+}
+
+.main-title {
+    font-size: 46px;
+    font-weight: 900;
+    margin-bottom: 0;
+}
+
+.subtitle {
+    color: #94a3b8;
+    font-size: 17px;
+    margin-bottom: 35px;
+}
+
+.prediction-box {
+    background: linear-gradient(135deg, #16a34a, #22c55e);
+    padding: 24px;
+    border-radius: 22px;
+    color: white;
+    font-size: 22px;
+    font-weight: 800;
+    text-align: center;
+    margin: 20px 0;
+}
+
+.stButton > button {
+    width: 100%;
+    height: 55px;
+    border-radius: 16px;
+    border: none;
+    background: linear-gradient(135deg, #2563eb, #22c55e);
+    color: white;
+    font-size: 18px;
+    font-weight: 800;
+}
+
+.stButton > button:hover {
+    filter: brightness(1.1);
+    color: white;
+}
+
+[data-testid="stMetric"] {
+    background: rgba(30, 41, 59, 0.85);
+    padding: 20px;
+    border-radius: 18px;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+[data-testid="stMetricLabel"] {
+    color: #cbd5e1;
+}
+
+[data-testid="stMetricValue"] {
+    color: #f8fafc;
+    font-weight: 900;
+}
+
+hr {
+    border: none;
+    height: 1px;
+    background: rgba(148, 163, 184, 0.25);
+    margin: 40px 0;
+}
+</style>
+""", unsafe_allow_html=True)
 
 FEATURES = [
     "points_last10", "wins_last10", "draws_last10", "losses_last10",
@@ -86,16 +161,17 @@ def calcular_poisson(lambda_team, lambda_opp):
                 prob_pierde += prob
 
     marcadores = sorted(marcadores, key=lambda x: x["Probabilidad"], reverse=True)
-
     return prob_gana * 100, prob_empata * 100, prob_pierde * 100, marcadores
 
 df = cargar_dataset()
 model_resultado, model_gf, model_gc = cargar_modelos()
-
-st.title("Predicción de partidos con Machine Learning")
-st.caption("Modelo educativo usando ranking FIFA, ELO, forma reciente y distribución de Poisson.")
-
 teams = sorted(df["team"].unique())
+
+st.markdown('<h1 class="main-title">⚽ Predicción de Partidos con Machine Learning</h1>', unsafe_allow_html=True)
+st.markdown(
+    '<p class="subtitle">Simulador educativo basado en ranking FIFA, ELO, forma reciente, goles esperados y distribución de Poisson.</p>',
+    unsafe_allow_html=True
+)
 
 col1, col2 = st.columns(2)
 
@@ -106,9 +182,11 @@ with col2:
     opponent = st.selectbox("Rival", teams)
 
 if team == opponent:
-    st.warning("Selecciona dos equipos distintos.")
+    st.warning("Selecciona dos equipos distintos para generar la predicción.")
 else:
-    if st.button("Predecir partido"):
+    predecir = st.button("🚀 Predecir partido")
+
+    if predecir:
         t = df[df["team"] == team].sort_values("date").iloc[-1]
         o = df[df["team"] == opponent].sort_values("date").iloc[-1]
 
@@ -122,19 +200,6 @@ else:
         clases = model_resultado.classes_
         probs_clf = dict(zip(clases, model_resultado.predict_proba(X)[0]))
 
-        st.subheader(f"{team} vs {opponent}")
-
-        c1, c2 = st.columns(2)
-        c1.metric(f"Goles esperados {team}", round(lambda_team, 2))
-        c2.metric(f"Goles esperados {opponent}", round(lambda_opp, 2))
-
-        st.subheader("Modelo principal: Goles + Poisson")
-
-        p1, p2, p3 = st.columns(3)
-        p1.metric(f"Gana {team}", f"{prob_gana:.2f}%")
-        p2.metric("Empate", f"{prob_empata:.2f}%")
-        p3.metric(f"Gana {opponent}", f"{prob_pierde:.2f}%")
-
         favorito = max(
             [
                 (f"Gana {team}", prob_gana),
@@ -144,29 +209,62 @@ else:
             key=lambda x: x[1]
         )
 
-        st.info(f"Predicción principal: {favorito[0]} con {favorito[1]:.2f}%")
+        st.markdown(f"## {team} vs {opponent}")
+
+        c1, c2, c3 = st.columns(3)
+        c1.metric(f"Goles esperados {team}", round(lambda_team, 2))
+        c2.metric(f"Goles esperados {opponent}", round(lambda_opp, 2))
+        c3.metric("Diferencia esperada", round(lambda_team - lambda_opp, 2))
+
+        st.markdown(
+            f'<div class="prediction-box">Predicción principal: {favorito[0]} — {favorito[1]:.2f}%</div>',
+            unsafe_allow_html=True
+        )
+
+        st.markdown("### Modelo principal: Goles esperados + Poisson")
+
+        p1, p2, p3 = st.columns(3)
+        p1.metric(f"Gana {team}", f"{prob_gana:.2f}%")
+        p2.metric("Empate", f"{prob_empata:.2f}%")
+        p3.metric(f"Gana {opponent}", f"{prob_pierde:.2f}%")
 
         prob_df = pd.DataFrame({
             "Resultado": [f"Gana {team}", "Empate", f"Gana {opponent}"],
             "Probabilidad": [prob_gana, prob_empata, prob_pierde]
         })
 
-        st.bar_chart(
-            prob_df.set_index("Resultado")
-        )
+        st.bar_chart(prob_df.set_index("Resultado"))
 
-        st.subheader("Modelo secundario: Clasificador")
+        st.markdown("<hr>", unsafe_allow_html=True)
+
+        st.markdown("## 🤖 Modelo secundario: Clasificador")
 
         q1, q2, q3 = st.columns(3)
         q1.metric(f"Gana {team}", f"{probs_clf.get('Gana', 0) * 100:.2f}%")
         q2.metric("Empate", f"{probs_clf.get('Empata', 0) * 100:.2f}%")
         q3.metric(f"Gana {opponent}", f"{probs_clf.get('Pierde', 0) * 100:.2f}%")
 
-        st.subheader("Marcadores más probables")
+        st.markdown("<hr>", unsafe_allow_html=True)
+
+        st.markdown("## 🎯 Marcadores más probables")
+
         tabla = pd.DataFrame(marcadores[:10])
         tabla["Probabilidad"] = tabla["Probabilidad"].round(2).astype(str) + "%"
-        st.table(tabla)
 
-        st.subheader("Datos usados")
-        st.write(f"Último registro de {team}: {t['date']}")
-        st.write(f"Último registro de {opponent}: {o['date']}")
+        st.dataframe(
+            tabla,
+            use_container_width=True,
+            hide_index=True
+        )
+
+        st.markdown("<hr>", unsafe_allow_html=True)
+
+        st.markdown("## 📊 Datos utilizados")
+
+        d1, d2 = st.columns(2)
+
+        with d1:
+            st.info(f"Último registro de **{team}**\n\n{t['date']}")
+
+        with d2:
+            st.info(f"Último registro de **{opponent}**\n\n{o['date']}")
